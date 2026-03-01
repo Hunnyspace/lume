@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Gift, Clock, MessageCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { recordScan, createLead } from '../lib/db';
 
 export default function Campaign() {
   const { slug } = useParams();
@@ -13,6 +14,7 @@ export default function Campaign() {
 
   // Mock campaign data based on slug
   const campaign = {
+    id: "mock-campaign-id-123", // Assuming this is fetched from DB
     name: "Summer Blast 2024",
     brand: "Sweet Scoops",
     offer: "Free Waffle Cone Upgrade",
@@ -24,6 +26,15 @@ export default function Campaign() {
   };
 
   useEffect(() => {
+    // Record scan on load
+    const userAgent = navigator.userAgent;
+    let deviceType = "Other";
+    if (/android/i.test(userAgent)) deviceType = "Android";
+    if (/iPad|iPhone|iPod/.test(userAgent)) deviceType = "iOS";
+    
+    // In a real app, you'd fetch the campaign by slug first, then record the scan
+    recordScan(campaign.id, deviceType).catch(console.error);
+
     const timer = setInterval(() => {
       setTimeLeft(prev => {
         if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
@@ -35,18 +46,31 @@ export default function Campaign() {
     return () => clearInterval(timer);
   }, []);
 
-  const handleClaim = () => {
+  const handleClaim = async () => {
+    let wonPrize = null;
+    
     if (campaign.hasSpinWheel && !prize) {
       setSpinning(true);
-      setTimeout(() => {
-        setSpinning(false);
-        setPrize("Free Sundae Topping");
-        setClaimed(true);
-      }, 3000);
-    } else {
+      // Simulate spin delay
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      wonPrize = "Free Sundae Topping";
+      setPrize(wonPrize);
+      setSpinning(false);
+    }
+
+    try {
+      // Record the lead in Firestore
+      await createLead({
+        campaignId: campaign.id,
+        name: "Anonymous User", // In a real app, you might ask for a name first
+        phone: "Unknown", // Or capture phone number
+        offerClaimed: wonPrize || campaign.offer,
+        status: 'Pending'
+      });
       setClaimed(true);
-      // Redirect to WhatsApp logic here
-      // window.location.href = `https://wa.me/${campaign.whatsappNumber}?text=I want to claim my ${campaign.offer}`;
+    } catch (error) {
+      console.error("Failed to claim offer:", error);
+      alert("Something went wrong. Please try again.");
     }
   };
 
